@@ -1,5 +1,5 @@
 import { useState, useRef } from "react";
-import { useGenerateSheet, useListRoutes } from "@workspace/api-client-react";
+import { useListRoutes } from "@workspace/api-client-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
@@ -35,7 +35,9 @@ export default function Generate() {
   const [scanning, setScanning] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [entries, setEntries] = useState<TravelEntry[]>([]);
-  const generateMutation = useGenerateSheet();
+  const [generatePending, setGeneratePending] = useState(false);
+  const [generateResult, setGenerateResult] = useState<{ downloadUrl: string; message: string; targetSheet?: string | null } | null>(null);
+  const [generateError, setGenerateError] = useState<string | null>(null);
   const queryClient = useQueryClient();
   const { data: routes } = useListRoutes();
 
@@ -43,7 +45,8 @@ export default function Generate() {
     setFile(selectedFile);
     setScannedSheets([]);
     setTargetSheet("");
-    generateMutation.reset();
+    setGenerateResult(null);
+    setGenerateError(null);
     setScanning(true);
 
     try {
@@ -118,23 +121,31 @@ export default function Generate() {
     );
   };
 
-  const handleGenerate = () => {
+  const handleGenerate = async () => {
     if (!file || entries.length === 0) return;
-    const formData = new FormData();
-    formData.append("file", file);
-    formData.append(
-      "entries",
-      JSON.stringify(entries.map(({ id, routeKnown, ...rest }) => rest))
-    );
-    if (targetSheet) formData.append("targetSheet", targetSheet);
+    setGeneratePending(true);
+    setGenerateResult(null);
+    setGenerateError(null);
 
-    generateMutation.mutate({ data: formData as any }, {
-      onSuccess: (data) => {
-        queryClient.invalidateQueries({ queryKey: getGetStatsQueryKey() });
-        queryClient.invalidateQueries({ queryKey: getListGenerationHistoryQueryKey() });
-        window.open(data.downloadUrl, "_blank");
-      },
-    });
+    try {
+      const formData = new FormData();
+      formData.append("file", file);
+      formData.append("entries", JSON.stringify(entries.map(({ id, routeKnown, ...rest }) => rest)));
+      if (targetSheet) formData.append("targetSheet", targetSheet);
+
+      const res = await fetch("/api/sheets/generate", { method: "POST", body: formData });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error ?? "Generation failed");
+
+      setGenerateResult(data);
+      queryClient.invalidateQueries({ queryKey: getGetStatsQueryKey() });
+      queryClient.invalidateQueries({ queryKey: getListGenerationHistoryQueryKey() });
+      window.open(data.downloadUrl, "_blank");
+    } catch (err) {
+      setGenerateError((err as Error).message || "Failed to generate sheet. Please check your file and try again.");
+    } finally {
+      setGeneratePending(false);
+    }
   };
 
   const totalTA = entries.reduce((s, e) => s + e.appliedTA, 0);
@@ -344,30 +355,33 @@ export default function Generate() {
               {!file && "Upload a template file to begin"}
               {file && !targetSheet && scannedSheets.length > 1 && "Select a month sheet above"}
             </div>
-            <Button size="lg" disabled={!file || entries.length === 0 || generateMutation.isPending} onClick={handleGenerate} data-testid="button-generate">
-              {generateMutation.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Download className="mr-2 h-4 w-4" />}
-              Generate & Download
+            <Button size="lg" disabled={!file || entries.length === 0 || generatePending} onClick={handleGenerate} data-testid="button-generate">
+              {generatePending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Download className="mr-2 h-4 w-4" />}
+              {generatePending ? "Generating…" : "Generate & Download"}
             </Button>
           </div>
 
-          {generateMutation.isSuccess && generateMutation.data && (
+          {generateResult && (
             <div className="rounded-md bg-green-50 p-4 border border-green-200 text-sm text-green-800">
               <div className="flex items-start gap-2">
                 <CheckCircle2 className="h-4 w-4 mt-0.5 shrink-0" />
                 <div>
                   <p className="font-medium">Sheet generated successfully</p>
-                  <p className="mt-1">{generateMutation.data.message}</p>
-                  {generateMutation.data.targetSheet && (
-                    <p className="text-xs mt-1 opacity-80">Filled sheet tab: <strong>{generateMutation.data.targetSheet}</strong></p>
+                  <p className="mt-1">{generateResult.message}</p>
+                  {generateResult.targetSheet && (
+                    <p className="text-xs mt-1 opacity-80">Filled sheet tab: <strong>{generateResult.targetSheet}</strong></p>
                   )}
                 </div>
               </div>
             </div>
           )}
 
-          {generateMutation.isError && (
+          {generateError && (
             <div className="rounded-md bg-red-50 p-4 border border-red-200 text-sm text-red-800">
-              Failed to generate sheet. Please check your file and try again.
+              <div className="flex items-start gap-2">
+                <AlertCircle className="h-4 w-4 mt-0.5 shrink-0" />
+                <span>{generateError}</span>
+              </div>
             </div>
           )}
         </CardContent>
