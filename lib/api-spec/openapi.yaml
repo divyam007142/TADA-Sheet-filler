@@ -1,22 +1,27 @@
 openapi: 3.1.0
 info:
-  # Do not change the title, if the title changes, the import paths will be broken
   title: Api
   version: 0.1.0
-  description: API specification
+  description: Freemans TADA AutoFill API
 servers:
   - url: /api
     description: Base API path
 tags:
   - name: health
     description: Health operations
+  - name: routes
+    description: Route data management
+  - name: settings
+    description: Rate settings
+  - name: sheets
+    description: Excel sheet operations
+
 paths:
   /healthz:
     get:
       operationId: healthCheck
       tags: [health]
       summary: Health check
-      description: Returns server health status
       responses:
         "200":
           description: Healthy
@@ -24,13 +29,348 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/HealthStatus"
+
+  /routes:
+    get:
+      operationId: listRoutes
+      tags: [routes]
+      summary: List all learned routes
+      parameters:
+        - name: search
+          in: query
+          schema:
+            type: string
+      responses:
+        "200":
+          description: List of routes
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Route"
+    post:
+      operationId: createRoute
+      tags: [routes]
+      summary: Create a new route
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RouteInput"
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Route"
+
+  /routes/{id}:
+    get:
+      operationId: getRoute
+      tags: [routes]
+      summary: Get a route by ID
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Route found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Route"
+        "404":
+          description: Not found
+    put:
+      operationId: updateRoute
+      tags: [routes]
+      summary: Update a route
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RouteUpdate"
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Route"
+    delete:
+      operationId: deleteRoute
+      tags: [routes]
+      summary: Delete a route
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "204":
+          description: Deleted
+
+  /settings:
+    get:
+      operationId: getSettings
+      tags: [settings]
+      summary: Get rate settings
+      responses:
+        "200":
+          description: Settings
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Settings"
+    put:
+      operationId: updateSettings
+      tags: [settings]
+      summary: Update rate settings
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SettingsInput"
+      responses:
+        "200":
+          description: Updated settings
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Settings"
+
+  /sheets/analyze:
+    post:
+      operationId: analyzeSheet
+      tags: [sheets]
+      summary: Upload and analyze an existing TADA sheet to learn routes
+      responses:
+        "200":
+          description: Analysis result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AnalysisResult"
+
+  /sheets/generate:
+    post:
+      operationId: generateSheet
+      tags: [sheets]
+      summary: Generate a filled TADA sheet from entries
+      responses:
+        "200":
+          description: Generated file info
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GenerateResult"
+
+  /sheets/history:
+    get:
+      operationId: listGenerationHistory
+      tags: [sheets]
+      summary: List sheet generation history
+      responses:
+        "200":
+          description: Generation history
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/GenerationRecord"
+
+  /sheets/download/{filename}:
+    get:
+      operationId: downloadSheet
+      tags: [sheets]
+      summary: Download a generated sheet
+      parameters:
+        - name: filename
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: File download
+
+  /stats:
+    get:
+      operationId: getStats
+      tags: [routes]
+      summary: Get dashboard stats
+      responses:
+        "200":
+          description: Stats
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Stats"
+
 components:
   schemas:
     HealthStatus:
       type: object
+      required: [status]
       properties:
         status:
           type: string
-      required:
-        - status
 
+    Route:
+      type: object
+      required: [id, from, to, distance, formula, createdAt]
+      properties:
+        id:
+          type: integer
+        from:
+          type: string
+        to:
+          type: string
+        distance:
+          type: number
+        formula:
+          type: ["string", "null"]
+        notes:
+          type: ["string", "null"]
+        usageCount:
+          type: integer
+        createdAt:
+          type: string
+
+    RouteInput:
+      type: object
+      required: [from, to, distance]
+      properties:
+        from:
+          type: string
+        to:
+          type: string
+        distance:
+          type: number
+        formula:
+          type: string
+        notes:
+          type: string
+
+    RouteUpdate:
+      type: object
+      properties:
+        from:
+          type: string
+        to:
+          type: string
+        distance:
+          type: number
+        formula:
+          type: string
+        notes:
+          type: string
+
+    Settings:
+      type: object
+      required: [id, bikeRate, carRate, trainRate, busRate, updatedAt]
+      properties:
+        id:
+          type: integer
+        bikeRate:
+          type: number
+        carRate:
+          type: number
+        trainRate:
+          type: number
+        busRate:
+          type: number
+        updatedAt:
+          type: string
+
+    SettingsInput:
+      type: object
+      properties:
+        bikeRate:
+          type: number
+        carRate:
+          type: number
+        trainRate:
+          type: number
+        busRate:
+          type: number
+
+    AnalysisResult:
+      type: object
+      required: [routesFound, routesSaved, sheetNames, message]
+      properties:
+        routesFound:
+          type: integer
+        routesSaved:
+          type: integer
+        sheetNames:
+          type: array
+          items:
+            type: string
+        message:
+          type: string
+        routes:
+          type: array
+          items:
+            $ref: "#/components/schemas/Route"
+
+    GenerateResult:
+      type: object
+      required: [filename, downloadUrl, entriesProcessed, message]
+      properties:
+        filename:
+          type: string
+        downloadUrl:
+          type: string
+        entriesProcessed:
+          type: integer
+        totalTA:
+          type: number
+        message:
+          type: string
+
+    GenerationRecord:
+      type: object
+      required: [id, filename, entriesCount, totalTA, createdAt]
+      properties:
+        id:
+          type: integer
+        filename:
+          type: string
+        entriesCount:
+          type: integer
+        totalTA:
+          type: number
+        createdAt:
+          type: string
+
+    Stats:
+      type: object
+      required: [totalRoutes, totalGenerations, totalTAProcessed, recentRoutes]
+      properties:
+        totalRoutes:
+          type: integer
+        totalGenerations:
+          type: integer
+        totalTAProcessed:
+          type: number
+        recentRoutes:
+          type: array
+          items:
+            $ref: "#/components/schemas/Route"

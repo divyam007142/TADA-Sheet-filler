@@ -1,0 +1,211 @@
+Create a professional AI-powered desktop/web application named **“Freemans TADA AutoFill”** for automating TADA Expense Reimbursement Excel sheets.
+
+The application must analyze uploaded old TADA sheets and learn route data automatically. The goal is to reduce manual work by allowing the user to enter only:
+
+* Date
+* From
+* To
+* Mode of Travel
+
+and automatically fill all remaining travel-related fields.
+
+# Main Features
+
+## 1. Upload & Analyze Existing Sheets
+
+* Allow uploading old Excel TADA sheets (.xlsx).
+* Automatically scan all sheets/tabs and extract:
+
+  * From location
+  * To location
+  * Distance
+  * KM formula
+  * Rate
+  * Applied TA
+* Save extracted route data into a local JSON/database.
+
+Example stored data:
+
+```json
+{
+  "Bhagalpur-Sabour": {
+    "distance": 17,
+    "formula": "8.5x2=17"
+  }
+}
+```
+
+---
+
+# 2. New Monthly Sheet Autofill
+
+Allow uploading a new blank monthly TADA sheet.
+
+The user should ONLY enter:
+
+* Date
+* From
+* To
+* Mode of Travel
+
+The app must automatically fill:
+
+* KM Formula
+* Distance
+* Rate
+* Applied TA
+* Total Applied
+
+Example:
+
+| From      | To     | Mode | Distance | Rate | Applied TA |
+| --------- | ------ | ---- | -------- | ---- | ---------- |
+| Bhagalpur | Sabour | Bike | 17       | 4    | 68         |
+
+Formula:
+
+```python
+Applied TA = Distance × Rate
+```
+
+---
+
+# 3. Yellow Cells Protection
+
+IMPORTANT:
+All yellow-colored office/private columns must remain untouched and empty automatically.
+
+The app must detect and skip yellow cells while writing data.
+
+---
+
+# 4. Preserve Original Excel Design
+
+While generating the final Excel:
+
+* Preserve formatting
+* Preserve borders
+* Preserve colors
+* Preserve formulas
+* Preserve merged cells
+* Preserve sheet names
+* Preserve row heights and column widths
+
+The output file should look exactly like the original company sheet.
+
+---
+
+# 5. Smart Route Learning
+
+If a route already exists:
+
+* autofill data instantly
+
+If a new route is entered:
+
+* ask for distance once
+* save permanently into database
+* reuse automatically in future
+
+---
+
+# 6. Rate System
+
+Create editable travel rate settings.
+
+Default:
+
+```python
+RATE_TABLE = {
+    "Bike": 4,
+    "Car": 10,
+    "Train": 2,
+    "Bus": 2
+}
+```
+
+Allow changing rates from settings panel.
+
+---
+
+# 7. Beautiful Professional UI
+
+Design requirements:
+
+* Modern glassmorphism UI
+* Minimalist and professional
+* Dark/light mode
+* Smooth animations
+* Excel-style table preview
+* Drag & drop upload
+* Dashboard cards
+* Route history section
+* Auto-save feature
+
+Color theme:
+
+* Professional blue + white
+* Clean corporate style
+
+---
+
+# 8. Tech Stack
+
+Preferred:
+
+* Frontend: React or Next.js
+* Backend: Python (Flask/FastAPI)
+* Excel handling: openpyxl + pandas
+* Storage: JSON or SQLite
+* Desktop support optional using Electron or Tauri
+
+---
+
+# 9. Workflow
+
+1. Upload old sheets
+2. Extract route database
+3. Upload new blank monthly sheet
+4. Enter:
+
+   * Date
+   * From
+   * To
+   * Mode
+5. Click “Generate Sheet”
+6. Download final ready-to-submit Excel
+
+---
+
+# 10. Additional Smart Features
+
+Add:
+
+* Route search
+* Duplicate entry detection
+* Monthly summary
+* Total TA calculator
+* Export history
+* One-click Excel download
+* Auto-backup
+* Recent routes suggestions
+
+---
+
+# 11. Important Requirement
+
+The AI must first analyze the uploaded Excel structure dynamically instead of hardcoding column positions because different monthly sheets may slightly differ.
+
+The app should intelligently detect:
+
+* Travel columns
+* Yellow office-use columns
+* Distance columns
+* Amount columns
+* Monthly tabs
+
+---
+
+# 12. Final Goal
+
+The final app should feel like a real professional corporate automation software that saves 90% manual TADA work and can be reused every month with different Excel sheets.
