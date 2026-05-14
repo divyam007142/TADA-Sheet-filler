@@ -12,4 +12,6 @@ export interface RouteInput {
   distance: number;
   formula?: string;
   notes?: string;
+  lodgingRate?: number;
+  dietaryRate?: number;
 }

@@ -7,6 +7,8 @@ const routeSchema = new mongoose.Schema(
     distance: { type: Number, required: true },
     formula: { type: String, default: null },
     notes: { type: String, default: null },
+    lodgingRate: { type: Number, default: null },
+    dietaryRate: { type: Number, default: null },
     usageCount: { type: Number, default: 0 },
   },
   { timestamps: { createdAt: "createdAt", updatedAt: false } }
@@ -21,6 +23,8 @@ export interface IRoute {
   distance: number;
   formula: string | null;
   notes: string | null;
+  lodgingRate: number | null;
+  dietaryRate: number | null;
   usageCount: number;
   createdAt: Date;
 }
@@ -35,6 +39,8 @@ export function routeToJson(doc: IRoute & { _id: mongoose.Types.ObjectId }) {
     distance: doc.distance,
     formula: doc.formula ?? null,
     notes: doc.notes ?? null,
+    lodgingRate: doc.lodgingRate ?? null,
+    dietaryRate: doc.dietaryRate ?? null,
     usageCount: doc.usageCount ?? 0,
     createdAt: doc.createdAt.toISOString(),
   };

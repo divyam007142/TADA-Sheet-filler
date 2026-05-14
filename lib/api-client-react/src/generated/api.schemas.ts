@@ -18,6 +18,16 @@ export interface Route {
   formula?: string | null;
   /** @nullable */
   notes?: string | null;
+  /**
+   * Per-trip lodging for this destination (overrides settings default)
+   * @nullable
+   */
+  lodgingRate?: number | null;
+  /**
+   * Per-trip dietary for this destination (overrides settings default)
+   * @nullable
+   */
+  dietaryRate?: number | null;
   usageCount?: number;
   createdAt: string;
 }
@@ -28,6 +38,8 @@ export interface RouteInput {
   distance: number;
   formula?: string;
   notes?: string;
+  lodgingRate?: number;
+  dietaryRate?: number;
 }
 
 export interface RouteUpdate {
@@ -36,6 +48,8 @@ export interface RouteUpdate {
   distance?: number;
   formula?: string;
   notes?: string;
+  lodgingRate?: number;
+  dietaryRate?: number;
 }
 
 export interface Settings {

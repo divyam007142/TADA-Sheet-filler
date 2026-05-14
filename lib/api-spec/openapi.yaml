@@ -8,13 +8,9 @@ servers:
     description: Base API path
 tags:
   - name: health
-    description: Health operations
   - name: routes
-    description: Route data management
   - name: settings
-    description: Rate settings
   - name: sheets
-    description: Excel sheet operations
 
 paths:
   /healthz:
@@ -261,6 +257,12 @@ components:
           type: ["string", "null"]
         notes:
           type: ["string", "null"]
+        lodgingRate:
+          type: ["number", "null"]
+          description: Per-trip lodging for this destination (overrides settings default)
+        dietaryRate:
+          type: ["number", "null"]
+          description: Per-trip dietary for this destination (overrides settings default)
         usageCount:
           type: integer
         createdAt:
@@ -280,6 +282,10 @@ components:
           type: string
         notes:
           type: string
+        lodgingRate:
+          type: number
+        dietaryRate:
+          type: number
 
     RouteUpdate:
       type: object
@@ -294,6 +300,10 @@ components:
           type: string
         notes:
           type: string
+        lodgingRate:
+          type: number
+        dietaryRate:
+          type: number
 
     Settings:
       type: object

@@ -28,6 +28,18 @@ export const ListRoutesResponseItem = zod.object({
   distance: zod.number(),
   formula: zod.string().nullish(),
   notes: zod.string().nullish(),
+  lodgingRate: zod
+    .number()
+    .nullish()
+    .describe(
+      "Per-trip lodging for this destination (overrides settings default)",
+    ),
+  dietaryRate: zod
+    .number()
+    .nullish()
+    .describe(
+      "Per-trip dietary for this destination (overrides settings default)",
+    ),
   usageCount: zod.number().optional(),
   createdAt: zod.string(),
 });
@@ -42,6 +54,8 @@ export const CreateRouteBody = zod.object({
   distance: zod.number(),
   formula: zod.string().optional(),
   notes: zod.string().optional(),
+  lodgingRate: zod.number().optional(),
+  dietaryRate: zod.number().optional(),
 });
 
 /**
@@ -58,6 +72,18 @@ export const GetRouteResponse = zod.object({
   distance: zod.number(),
   formula: zod.string().nullish(),
   notes: zod.string().nullish(),
+  lodgingRate: zod
+    .number()
+    .nullish()
+    .describe(
+      "Per-trip lodging for this destination (overrides settings default)",
+    ),
+  dietaryRate: zod
+    .number()
+    .nullish()
+    .describe(
+      "Per-trip dietary for this destination (overrides settings default)",
+    ),
   usageCount: zod.number().optional(),
   createdAt: zod.string(),
 });
@@ -75,6 +101,8 @@ export const UpdateRouteBody = zod.object({
   distance: zod.number().optional(),
   formula: zod.string().optional(),
   notes: zod.string().optional(),
+  lodgingRate: zod.number().optional(),
+  dietaryRate: zod.number().optional(),
 });
 
 export const UpdateRouteResponse = zod.object({
@@ -84,6 +112,18 @@ export const UpdateRouteResponse = zod.object({
   distance: zod.number(),
   formula: zod.string().nullish(),
   notes: zod.string().nullish(),
+  lodgingRate: zod
+    .number()
+    .nullish()
+    .describe(
+      "Per-trip lodging for this destination (overrides settings default)",
+    ),
+  dietaryRate: zod
+    .number()
+    .nullish()
+    .describe(
+      "Per-trip dietary for this destination (overrides settings default)",
+    ),
   usageCount: zod.number().optional(),
   createdAt: zod.string(),
 });
@@ -156,6 +196,18 @@ export const AnalyzeSheetResponse = zod.object({
         distance: zod.number(),
         formula: zod.string().nullish(),
         notes: zod.string().nullish(),
+        lodgingRate: zod
+          .number()
+          .nullish()
+          .describe(
+            "Per-trip lodging for this destination (overrides settings default)",
+          ),
+        dietaryRate: zod
+          .number()
+          .nullish()
+          .describe(
+            "Per-trip dietary for this destination (overrides settings default)",
+          ),
         usageCount: zod.number().optional(),
         createdAt: zod.string(),
       }),
@@ -218,6 +270,18 @@ export const GetStatsResponse = zod.object({
       distance: zod.number(),
       formula: zod.string().nullish(),
       notes: zod.string().nullish(),
+      lodgingRate: zod
+        .number()
+        .nullish()
+        .describe(
+          "Per-trip lodging for this destination (overrides settings default)",
+        ),
+      dietaryRate: zod
+        .number()
+        .nullish()
+        .describe(
+          "Per-trip dietary for this destination (overrides settings default)",
+        ),
       usageCount: zod.number().optional(),
       createdAt: zod.string(),
     }),
