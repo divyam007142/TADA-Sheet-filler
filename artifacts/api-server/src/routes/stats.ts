@@ -1,25 +1,30 @@
 import { Router, type IRouter } from "express";
-import { db, routesTable, generationHistoryTable } from "@workspace/db";
-import { desc, count, sum } from "drizzle-orm";
+import { RouteModel, routeToJson } from "../models/Route.js";
+import { GenerationHistoryModel } from "../models/GenerationHistory.js";
+import { isMongoConnected } from "../lib/mongodb.js";
 
 const router: IRouter = Router();
 
 router.get("/stats", async (_req, res): Promise<void> => {
-  const [routeCount] = await db.select({ count: count() }).from(routesTable);
-  const [genCount] = await db.select({ count: count() }).from(generationHistoryTable);
-  const [taSum] = await db.select({ total: sum(generationHistoryTable.totalTA) }).from(generationHistoryTable);
+  if (!isMongoConnected()) {
+    res.json({ totalRoutes: 0, totalGenerations: 0, totalTAProcessed: 0, recentRoutes: [] });
+    return;
+  }
 
-  const recentRoutes = await db
-    .select()
-    .from(routesTable)
-    .orderBy(desc(routesTable.createdAt))
-    .limit(5);
+  const [totalRoutes, totalGenerations, taAgg, recentRoutes] = await Promise.all([
+    RouteModel.countDocuments(),
+    GenerationHistoryModel.countDocuments(),
+    GenerationHistoryModel.aggregate([
+      { $group: { _id: null, total: { $sum: "$totalTA" } } },
+    ]),
+    RouteModel.find().sort({ createdAt: -1 }).limit(5).lean(),
+  ]);
 
   res.json({
-    totalRoutes: routeCount?.count ?? 0,
-    totalGenerations: genCount?.count ?? 0,
-    totalTAProcessed: parseFloat(taSum?.total ?? "0") || 0,
-    recentRoutes,
+    totalRoutes,
+    totalGenerations,
+    totalTAProcessed: taAgg[0]?.total ?? 0,
+    recentRoutes: recentRoutes.map(routeToJson),
   });
 });
 

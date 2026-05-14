@@ -7,9 +7,13 @@
  */
 
 export interface GenerationRecord {
-  id: number;
+  id: string;
   filename: string;
   entriesCount: number;
   totalTA: number;
+  totalLodging?: number;
+  totalDietary?: number;
+  totalAmount?: number;
+  targetSheet?: string;
   createdAt: string;
 }

@@ -7,12 +7,12 @@
  */
 
 export interface Route {
-  id: number;
+  id: string;
   from: string;
   to: string;
   distance: number;
   /** @nullable */
-  formula: string | null;
+  formula?: string | null;
   /** @nullable */
   notes?: string | null;
   usageCount?: number;

@@ -25,6 +25,7 @@ import type {
   Route,
   RouteInput,
   RouteUpdate,
+  ScanResult,
   Settings,
   SettingsInput,
   Stats,
@@ -297,12 +298,12 @@ export const useCreateRoute = <
 /**
  * @summary Get a route by ID
  */
-export const getGetRouteUrl = (id: number) => {
+export const getGetRouteUrl = (id: string) => {
   return `/api/routes/${id}`;
 };
 
 export const getRoute = async (
-  id: number,
+  id: string,
   options?: RequestInit,
 ): Promise<Route> => {
   return customFetch<Route>(getGetRouteUrl(id), {
@@ -311,7 +312,7 @@ export const getRoute = async (
   });
 };
 
-export const getGetRouteQueryKey = (id: number) => {
+export const getGetRouteQueryKey = (id: string) => {
   return [`/api/routes/${id}`] as const;
 };
 
@@ -319,7 +320,7 @@ export const getGetRouteQueryOptions = <
   TData = Awaited<ReturnType<typeof getRoute>>,
   TError = ErrorType<void>,
 >(
-  id: number,
+  id: string,
   options?: {
     query?: UseQueryOptions<
       Awaited<ReturnType<typeof getRoute>>,
@@ -360,7 +361,7 @@ export function useGetRoute<
   TData = Awaited<ReturnType<typeof getRoute>>,
   TError = ErrorType<void>,
 >(
-  id: number,
+  id: string,
   options?: {
     query?: UseQueryOptions<
       Awaited<ReturnType<typeof getRoute>>,
@@ -382,12 +383,12 @@ export function useGetRoute<
 /**
  * @summary Update a route
  */
-export const getUpdateRouteUrl = (id: number) => {
+export const getUpdateRouteUrl = (id: string) => {
   return `/api/routes/${id}`;
 };
 
 export const updateRoute = async (
-  id: number,
+  id: string,
   routeUpdate: RouteUpdate,
   options?: RequestInit,
 ): Promise<Route> => {
@@ -406,14 +407,14 @@ export const getUpdateRouteMutationOptions = <
   mutation?: UseMutationOptions<
     Awaited<ReturnType<typeof updateRoute>>,
     TError,
-    { id: number; data: BodyType<RouteUpdate> },
+    { id: string; data: BodyType<RouteUpdate> },
     TContext
   >;
   request?: SecondParameter<typeof customFetch>;
 }): UseMutationOptions<
   Awaited<ReturnType<typeof updateRoute>>,
   TError,
-  { id: number; data: BodyType<RouteUpdate> },
+  { id: string; data: BodyType<RouteUpdate> },
   TContext
 > => {
   const mutationKey = ["updateRoute"];
@@ -427,7 +428,7 @@ export const getUpdateRouteMutationOptions = <
 
   const mutationFn: MutationFunction<
     Awaited<ReturnType<typeof updateRoute>>,
-    { id: number; data: BodyType<RouteUpdate> }
+    { id: string; data: BodyType<RouteUpdate> }
   > = (props) => {
     const { id, data } = props ?? {};
 
@@ -453,14 +454,14 @@ export const useUpdateRoute = <
   mutation?: UseMutationOptions<
     Awaited<ReturnType<typeof updateRoute>>,
     TError,
-    { id: number; data: BodyType<RouteUpdate> },
+    { id: string; data: BodyType<RouteUpdate> },
     TContext
   >;
   request?: SecondParameter<typeof customFetch>;
 }): UseMutationResult<
   Awaited<ReturnType<typeof updateRoute>>,
   TError,
-  { id: number; data: BodyType<RouteUpdate> },
+  { id: string; data: BodyType<RouteUpdate> },
   TContext
 > => {
   return useMutation(getUpdateRouteMutationOptions(options));
@@ -469,12 +470,12 @@ export const useUpdateRoute = <
 /**
  * @summary Delete a route
  */
-export const getDeleteRouteUrl = (id: number) => {
+export const getDeleteRouteUrl = (id: string) => {
   return `/api/routes/${id}`;
 };
 
 export const deleteRoute = async (
-  id: number,
+  id: string,
   options?: RequestInit,
 ): Promise<void> => {
   return customFetch<void>(getDeleteRouteUrl(id), {
@@ -490,14 +491,14 @@ export const getDeleteRouteMutationOptions = <
   mutation?: UseMutationOptions<
     Awaited<ReturnType<typeof deleteRoute>>,
     TError,
-    { id: number },
+    { id: string },
     TContext
   >;
   request?: SecondParameter<typeof customFetch>;
 }): UseMutationOptions<
   Awaited<ReturnType<typeof deleteRoute>>,
   TError,
-  { id: number },
+  { id: string },
   TContext
 > => {
   const mutationKey = ["deleteRoute"];
@@ -511,7 +512,7 @@ export const getDeleteRouteMutationOptions = <
 
   const mutationFn: MutationFunction<
     Awaited<ReturnType<typeof deleteRoute>>,
-    { id: number }
+    { id: string }
   > = (props) => {
     const { id } = props ?? {};
 
@@ -537,14 +538,14 @@ export const useDeleteRoute = <
   mutation?: UseMutationOptions<
     Awaited<ReturnType<typeof deleteRoute>>,
     TError,
-    { id: number },
+    { id: string },
     TContext
   >;
   request?: SecondParameter<typeof customFetch>;
 }): UseMutationResult<
   Awaited<ReturnType<typeof deleteRoute>>,
   TError,
-  { id: number },
+  { id: string },
   TContext
 > => {
   return useMutation(getDeleteRouteMutationOptions(options));
@@ -707,6 +708,85 @@ export const useUpdateSettings = <
   TContext
 > => {
   return useMutation(getUpdateSettingsMutationOptions(options));
+};
+
+/**
+ * @summary Scan a template file and return available sheet/tab names
+ */
+export const getScanSheetUrl = () => {
+  return `/api/sheets/scan`;
+};
+
+export const scanSheet = async (options?: RequestInit): Promise<ScanResult> => {
+  return customFetch<ScanResult>(getScanSheetUrl(), {
+    ...options,
+    method: "POST",
+  });
+};
+
+export const getScanSheetMutationOptions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof scanSheet>>,
+    TError,
+    void,
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof scanSheet>>,
+  TError,
+  void,
+  TContext
+> => {
+  const mutationKey = ["scanSheet"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof scanSheet>>,
+    void
+  > = () => {
+    return scanSheet(requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type ScanSheetMutationResult = NonNullable<
+  Awaited<ReturnType<typeof scanSheet>>
+>;
+
+export type ScanSheetMutationError = ErrorType<unknown>;
+
+/**
+ * @summary Scan a template file and return available sheet/tab names
+ */
+export const useScanSheet = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof scanSheet>>,
+    TError,
+    void,
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof scanSheet>>,
+  TError,
+  void,
+  TContext
+> => {
+  return useMutation(getScanSheetMutationOptions(options));
 };
 
 /**

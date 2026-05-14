@@ -11,5 +11,9 @@ export interface GenerateResult {
   downloadUrl: string;
   entriesProcessed: number;
   totalTA?: number;
+  totalLodging?: number;
+  totalDietary?: number;
+  totalAmount?: number;
+  targetSheet?: string;
   message: string;
 }

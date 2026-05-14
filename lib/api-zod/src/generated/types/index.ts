@@ -14,6 +14,7 @@ export * from "./listRoutesParams";
 export * from "./route";
 export * from "./routeInput";
 export * from "./routeUpdate";
+export * from "./scanResult";
 export * from "./settings";
 export * from "./settingsInput";
 export * from "./stats";

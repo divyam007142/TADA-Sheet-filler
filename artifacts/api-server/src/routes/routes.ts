@@ -1,6 +1,6 @@
 import { Router, type IRouter } from "express";
-import { eq, ilike, or } from "drizzle-orm";
-import { db, routesTable } from "@workspace/db";
+import { RouteModel, routeToJson } from "../models/Route.js";
+import { isMongoConnected } from "../lib/mongodb.js";
 import {
   ListRoutesQueryParams,
   CreateRouteBody,
@@ -12,124 +12,81 @@ import {
 
 const router: IRouter = Router();
 
-router.get("/routes", async (req, res): Promise<void> => {
-  const query = ListRoutesQueryParams.safeParse(req.query);
-  if (!query.success) {
-    res.status(400).json({ error: query.error.message });
-    return;
+const mongoRequired = (_req: import("express").Request, res: import("express").Response): boolean => {
+  if (!isMongoConnected()) {
+    res.status(503).json({ error: "Database not connected. Please add MONGODB_URI to secrets." });
+    return false;
   }
+  return true;
+};
+
+router.get("/routes", async (req, res): Promise<void> => {
+  if (!isMongoConnected()) { res.json([]); return; }
+
+  const query = ListRoutesQueryParams.safeParse(req.query);
+  if (!query.success) { res.status(400).json({ error: query.error.message }); return; }
 
   const { search } = query.data;
+  const filter = search?.trim()
+    ? { $or: [{ from: { $regex: search, $options: "i" } }, { to: { $regex: search, $options: "i" } }] }
+    : {};
 
-  let routes;
-  if (search && search.trim()) {
-    routes = await db
-      .select()
-      .from(routesTable)
-      .where(
-        or(
-          ilike(routesTable.from, `%${search}%`),
-          ilike(routesTable.to, `%${search}%`)
-        )
-      )
-      .orderBy(routesTable.usageCount);
-  } else {
-    routes = await db.select().from(routesTable).orderBy(routesTable.usageCount);
-  }
-
-  res.json(routes);
+  const routes = await RouteModel.find(filter).sort({ usageCount: -1 }).lean();
+  res.json(routes.map(routeToJson));
 });
 
 router.post("/routes", async (req, res): Promise<void> => {
+  if (!mongoRequired(req, res)) return;
+
   const parsed = CreateRouteBody.safeParse(req.body);
-  if (!parsed.success) {
-    res.status(400).json({ error: parsed.error.message });
-    return;
-  }
+  if (!parsed.success) { res.status(400).json({ error: parsed.error.message }); return; }
 
-  const { from: fromLoc, to: toLoc, distance, formula, notes } = parsed.data;
+  const route = await RouteModel.create({
+    from: parsed.data.from,
+    to: parsed.data.to,
+    distance: parsed.data.distance,
+    formula: parsed.data.formula ?? null,
+    notes: parsed.data.notes ?? null,
+  });
 
-  const [route] = await db
-    .insert(routesTable)
-    .values({ from: fromLoc, to: toLoc, distance, formula: formula ?? null, notes: notes ?? null })
-    .returning();
-
-  res.status(201).json(route);
+  res.status(201).json(routeToJson(route.toObject()));
 });
 
 router.get("/routes/:id", async (req, res): Promise<void> => {
+  if (!mongoRequired(req, res)) return;
   const raw = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
-  const params = GetRouteParams.safeParse({ id: parseInt(raw, 10) });
-  if (!params.success) {
-    res.status(400).json({ error: params.error.message });
-    return;
-  }
+  const params = GetRouteParams.safeParse({ id: raw });
+  if (!params.success) { res.status(400).json({ error: params.error.message }); return; }
 
-  const [route] = await db
-    .select()
-    .from(routesTable)
-    .where(eq(routesTable.id, params.data.id));
+  const route = await RouteModel.findById(params.data.id).lean();
+  if (!route) { res.status(404).json({ error: "Route not found" }); return; }
 
-  if (!route) {
-    res.status(404).json({ error: "Route not found" });
-    return;
-  }
-
-  res.json(route);
+  res.json(routeToJson(route));
 });
 
 router.put("/routes/:id", async (req, res): Promise<void> => {
+  if (!mongoRequired(req, res)) return;
   const raw = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
-  const params = UpdateRouteParams.safeParse({ id: parseInt(raw, 10) });
-  if (!params.success) {
-    res.status(400).json({ error: params.error.message });
-    return;
-  }
+  const params = UpdateRouteParams.safeParse({ id: raw });
+  if (!params.success) { res.status(400).json({ error: params.error.message }); return; }
 
   const parsed = UpdateRouteBody.safeParse(req.body);
-  if (!parsed.success) {
-    res.status(400).json({ error: parsed.error.message });
-    return;
-  }
+  if (!parsed.success) { res.status(400).json({ error: parsed.error.message }); return; }
 
-  const updateData: Partial<typeof routesTable.$inferInsert> = {};
-  if (parsed.data.from !== undefined) updateData.from = parsed.data.from;
-  if (parsed.data.to !== undefined) updateData.to = parsed.data.to;
-  if (parsed.data.distance !== undefined) updateData.distance = parsed.data.distance;
-  if (parsed.data.formula !== undefined) updateData.formula = parsed.data.formula;
-  if (parsed.data.notes !== undefined) updateData.notes = parsed.data.notes;
+  const route = await RouteModel.findByIdAndUpdate(params.data.id, { $set: parsed.data }, { new: true }).lean();
+  if (!route) { res.status(404).json({ error: "Route not found" }); return; }
 
-  const [route] = await db
-    .update(routesTable)
-    .set(updateData)
-    .where(eq(routesTable.id, params.data.id))
-    .returning();
-
-  if (!route) {
-    res.status(404).json({ error: "Route not found" });
-    return;
-  }
-
-  res.json(route);
+  res.json(routeToJson(route));
 });
 
 router.delete("/routes/:id", async (req, res): Promise<void> => {
+  if (!mongoRequired(req, res)) return;
   const raw = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
-  const params = DeleteRouteParams.safeParse({ id: parseInt(raw, 10) });
-  if (!params.success) {
-    res.status(400).json({ error: params.error.message });
-    return;
-  }
+  const params = DeleteRouteParams.safeParse({ id: raw });
+  if (!params.success) { res.status(400).json({ error: params.error.message }); return; }
 
-  const [route] = await db
-    .delete(routesTable)
-    .where(eq(routesTable.id, params.data.id))
-    .returning();
-
-  if (!route) {
-    res.status(404).json({ error: "Route not found" });
-    return;
-  }
+  const route = await RouteModel.findByIdAndDelete(params.data.id).lean();
+  if (!route) { res.status(404).json({ error: "Route not found" }); return; }
 
   res.sendStatus(204);
 });

@@ -1,53 +1,53 @@
 import { Router, type IRouter } from "express";
-import { db, settingsTable } from "@workspace/db";
+import { SettingsModel, settingsToJson } from "../models/Settings.js";
 import { UpdateSettingsBody } from "@workspace/api-zod";
+import { isMongoConnected } from "../lib/mongodb.js";
 
 const router: IRouter = Router();
 
+const DEFAULT_SETTINGS = {
+  id: "default",
+  bikeRate: 4,
+  carRate: 10,
+  trainRate: 2,
+  busRate: 2,
+  dailyLodging: 0,
+  dailyDietary: 0,
+  updatedAt: new Date().toISOString(),
+};
+
 async function ensureSettings() {
-  const existing = await db.select().from(settingsTable).limit(1);
-  if (existing.length === 0) {
-    await db.insert(settingsTable).values({
-      bikeRate: 4,
-      carRate: 10,
-      trainRate: 2,
-      busRate: 2,
-    });
+  let settings = await SettingsModel.findOne().lean();
+  if (!settings) {
+    const created = await SettingsModel.create({ bikeRate: 4, carRate: 10, trainRate: 2, busRate: 2, dailyLodging: 0, dailyDietary: 0 });
+    settings = created.toObject();
   }
-  return db.select().from(settingsTable).limit(1).then((r) => r[0]);
+  return settings;
 }
 
 router.get("/settings", async (_req, res): Promise<void> => {
+  if (!isMongoConnected()) {
+    res.json(DEFAULT_SETTINGS);
+    return;
+  }
   const settings = await ensureSettings();
-  res.json(settings);
+  res.json(settingsToJson(settings));
 });
 
 router.put("/settings", async (req, res): Promise<void> => {
-  const parsed = UpdateSettingsBody.safeParse(req.body);
-  if (!parsed.success) {
-    res.status(400).json({ error: parsed.error.message });
+  if (!isMongoConnected()) {
+    res.status(503).json({ error: "Database not connected. Please add MONGODB_URI to secrets." });
     return;
   }
+
+  const parsed = UpdateSettingsBody.safeParse(req.body);
+  if (!parsed.success) { res.status(400).json({ error: parsed.error.message }); return; }
 
   await ensureSettings();
-  const settings = await db.select().from(settingsTable).limit(1);
-  if (settings.length === 0) {
-    res.status(500).json({ error: "Settings not found" });
-    return;
-  }
+  const settings = await SettingsModel.findOneAndUpdate({}, { $set: parsed.data }, { new: true }).lean();
+  if (!settings) { res.status(500).json({ error: "Settings not found" }); return; }
 
-  const updateData: Partial<typeof settingsTable.$inferInsert> = {};
-  if (parsed.data.bikeRate !== undefined) updateData.bikeRate = parsed.data.bikeRate;
-  if (parsed.data.carRate !== undefined) updateData.carRate = parsed.data.carRate;
-  if (parsed.data.trainRate !== undefined) updateData.trainRate = parsed.data.trainRate;
-  if (parsed.data.busRate !== undefined) updateData.busRate = parsed.data.busRate;
-
-  const [updated] = await db
-    .update(settingsTable)
-    .set(updateData)
-    .returning();
-
-  res.json(updated);
+  res.json(settingsToJson(settings));
 });
 
 export default router;

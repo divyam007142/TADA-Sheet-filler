@@ -11,4 +11,6 @@ export interface SettingsInput {
   carRate?: number;
   trainRate?: number;
   busRate?: number;
+  dailyLodging?: number;
+  dailyDietary?: number;
 }

@@ -5,8 +5,9 @@ import fs from "fs";
 import { fileURLToPath } from "url";
 import ExcelJS from "exceljs";
 import { v4 as uuidv4 } from "uuid";
-import { db, routesTable, generationHistoryTable, settingsTable } from "@workspace/db";
-import { eq, ilike, and, desc } from "drizzle-orm";
+import { RouteModel, routeToJson } from "../models/Route.js";
+import { SettingsModel } from "../models/Settings.js";
+import { GenerationHistoryModel, historyToJson } from "../models/GenerationHistory.js";
 import { logger } from "../lib/logger.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -20,131 +21,135 @@ const upload = multer({
   dest: UPLOADS_DIR,
   fileFilter: (_req, file, cb) => {
     const ext = path.extname(file.originalname).toLowerCase();
-    if (ext === ".xlsx" || ext === ".xls") {
-      cb(null, true);
-    } else {
-      cb(new Error("Only Excel files (.xlsx, .xls) are allowed"));
-    }
+    if (ext === ".xlsx" || ext === ".xls") cb(null, true);
+    else cb(new Error("Only Excel files (.xlsx, .xls) are allowed"));
   },
   limits: { fileSize: 20 * 1024 * 1024 },
 });
 
 const router: IRouter = Router();
 
-// Detect yellow cells (office-use columns to skip)
+// ──────────────────────────────────────────────
+// Helpers
+// ──────────────────────────────────────────────
+
 function isYellowCell(fill: ExcelJS.Fill | undefined): boolean {
-  if (!fill) return false;
-  if (fill.type === "pattern" && fill.fgColor) {
-    const color = fill.fgColor;
-    if (color.argb) {
-      const argb = color.argb.toUpperCase();
-      // Yellow variants: FFFFFF00, FFFFC000, FFFFFF99, FFFFFFCC, FFE6B800, FFFFE066, FFFFD700, FFFFED00
-      const yellowPatterns = ["FFFF", "FFF0", "FFE6", "FFD7", "FFE0"];
-      const hex6 = argb.substring(2); // strip alpha
-      const r = parseInt(hex6.substring(0, 2), 16);
-      const g = parseInt(hex6.substring(2, 4), 16);
-      const b = parseInt(hex6.substring(4, 6), 16);
-      // Yellow: high R, high G, low B
-      if (r > 180 && g > 180 && b < 100) return true;
-      if (yellowPatterns.some((p) => argb.startsWith("FF" + p))) return true;
-    }
-  }
-  return false;
+  if (!fill || fill.type !== "pattern" || !fill.fgColor) return false;
+  const argb = (fill.fgColor.argb ?? "").toUpperCase();
+  if (argb.length < 8) return false;
+  const r = parseInt(argb.substring(2, 4), 16);
+  const g = parseInt(argb.substring(4, 6), 16);
+  const b = parseInt(argb.substring(6, 8), 16);
+  return r > 180 && g > 180 && b < 100;
 }
 
-// Extract text from a cell
 function getCellText(cell: ExcelJS.Cell): string {
   const v = cell.value;
   if (v === null || v === undefined) return "";
-  if (typeof v === "object" && "richText" in v) {
-    return v.richText.map((r: { text: string }) => r.text).join("");
-  }
-  if (typeof v === "object" && "result" in v) {
+  if (typeof v === "object" && "richText" in v)
+    return (v as ExcelJS.CellRichTextValue).richText.map((r) => r.text).join("");
+  if (typeof v === "object" && "result" in v)
     return String((v as ExcelJS.CellFormulaValue).result ?? "");
-  }
+  if (v instanceof Date) return v.toLocaleDateString("en-IN");
   return String(v);
 }
 
-// Normalize location names for route key
-function normalizeLocation(loc: string): string {
-  return loc.trim().toLowerCase().replace(/\s+/g, " ");
+function getCellNumber(cell: ExcelJS.Cell): number | null {
+  const v = cell.value;
+  if (typeof v === "number") return v;
+  if (typeof v === "object" && v !== null && "result" in v) {
+    const r = (v as ExcelJS.CellFormulaValue).result;
+    if (typeof r === "number") return r;
+  }
+  const parsed = parseFloat(getCellText(cell));
+  return isNaN(parsed) ? null : parsed;
 }
 
-function buildRouteKey(from: string, to: string): string {
-  return `${normalizeLocation(from)}-${normalizeLocation(to)}`;
-}
-
-// Smart column detection
 interface ColumnMap {
+  date?: number;
   from?: number;
   to?: number;
-  distance?: number;
   mode?: number;
+  distance?: number;
   rate?: number;
   appliedTA?: number;
-  date?: number;
-  formula?: number;
+  appliedLodging?: number;
+  appliedDietary?: number;
+  totalApplied?: number;
 }
 
-function detectColumns(worksheet: ExcelJS.Worksheet): ColumnMap {
+function detectColumns(worksheet: ExcelJS.Worksheet): { colMap: ColumnMap; headerRow: number } {
   const colMap: ColumnMap = {};
-  const fromKeywords = ["from", "departure", "origin", "place of departure", "from station"];
-  const toKeywords = ["to", "destination", "arrival", "place of arrival", "to station"];
-  const distanceKeywords = ["distance", "km", "kms", "kilometre", "kilometer", "dist"];
-  const modeKeywords = ["mode", "conveyance", "travel by", "by", "vehicle"];
-  const rateKeywords = ["rate", "per km", "rate/km", "fare"];
-  const taKeywords = ["applied ta", "ta", "amount", "applied", "ta amount", "fare amount"];
-  const dateKeywords = ["date", "dt", "day"];
+  let headerRow = 1;
 
-  for (let rowNum = 1; rowNum <= Math.min(15, worksheet.rowCount); rowNum++) {
+  const kw = {
+    date: ["date", "dt", "day", "dated"],
+    from: ["from", "departure", "origin", "place of departure", "from station", "from place"],
+    to: ["to", "destination", "arrival", "place of arrival", "to station", "to place"],
+    mode: ["mode", "conveyance", "travel by", "by", "vehicle", "mode of travel"],
+    distance: ["distance", "km", "kms", "kilometre", "kilometer", "dist", "km travelled"],
+    rate: ["rate", "per km", "rate/km", "fare", "rate per km"],
+    appliedTA: ["applied ta", "applied t.a", "ta amount", "ta", "travel allowance", "fare amount", "amount", "applied amount"],
+    appliedLodging: ["applied lodging", "lodging", "hotel", "accommodation", "applied hotel", "lodge", "lodging charges", "applied da lodging"],
+    appliedDietary: ["applied dietary", "dietary", "food", "meal", "diet", "da", "daily allowance", "applied da dietary", "applied food"],
+    totalApplied: ["total applied", "total amount", "grand total", "total", "net amount", "total ta"],
+  };
+
+  for (let rowNum = 1; rowNum <= Math.min(20, worksheet.rowCount); rowNum++) {
     const row = worksheet.getRow(rowNum);
+    let matchCount = 0;
+
     row.eachCell({ includeEmpty: false }, (cell, colNum) => {
       const text = getCellText(cell).toLowerCase().trim();
       if (!text) return;
-      if (colMap.from === undefined && fromKeywords.some((k) => text.includes(k))) colMap.from = colNum;
-      else if (colMap.to === undefined && toKeywords.some((k) => text.includes(k))) colMap.to = colNum;
-      if (colMap.distance === undefined && distanceKeywords.some((k) => text.includes(k))) colMap.distance = colNum;
-      if (colMap.mode === undefined && modeKeywords.some((k) => text.includes(k))) colMap.mode = colNum;
-      if (colMap.rate === undefined && rateKeywords.some((k) => text.includes(k))) colMap.rate = colNum;
-      if (colMap.appliedTA === undefined && taKeywords.some((k) => text === k || text.startsWith(k))) colMap.appliedTA = colNum;
-      if (colMap.date === undefined && dateKeywords.some((k) => text.includes(k))) colMap.date = colNum;
+
+      for (const [key, keywords] of Object.entries(kw)) {
+        if ((colMap as Record<string, number | undefined>)[key] !== undefined) continue;
+        if (keywords.some((k) => text === k || text.includes(k))) {
+          (colMap as Record<string, number | undefined>)[key] = colNum;
+          matchCount++;
+        }
+      }
     });
+
+    if (matchCount >= 2) headerRow = rowNum;
   }
 
-  return colMap;
+  return { colMap, headerRow };
 }
 
-// GET /sheets/history
-router.get("/sheets/history", async (_req, res): Promise<void> => {
-  const history = await db
-    .select()
-    .from(generationHistoryTable)
-    .orderBy(desc(generationHistoryTable.createdAt))
-    .limit(50);
-  res.json(history);
-});
+// ──────────────────────────────────────────────
+// POST /sheets/scan — get sheet names from uploaded file
+// ──────────────────────────────────────────────
 
-// GET /sheets/download/:filename
-router.get("/sheets/download/:filename", async (req, res): Promise<void> => {
-  const raw = Array.isArray(req.params.filename) ? req.params.filename[0] : req.params.filename;
-  const filename = path.basename(raw); // prevent path traversal
-  const filePath = path.join(GENERATED_DIR, filename);
-
-  if (!fs.existsSync(filePath)) {
-    res.status(404).json({ error: "File not found" });
+router.post("/sheets/scan", upload.single("file"), async (req, res): Promise<void> => {
+  if (!req.file) {
+    res.status(400).json({ error: "No file uploaded" });
     return;
   }
-
-  res.download(filePath, filename);
+  const filePath = req.file.path;
+  try {
+    const workbook = new ExcelJS.Workbook();
+    await workbook.xlsx.readFile(filePath);
+    const sheetNames = workbook.worksheets.map((ws) => ws.name);
+    res.json({ sheetNames });
+  } catch (err) {
+    req.log.error({ err }, "Failed to scan sheet");
+    res.status(500).json({ error: "Failed to read Excel file" });
+  } finally {
+    fs.unlink(filePath, () => {});
+  }
 });
 
-// POST /sheets/analyze — upload and scan an existing TADA sheet
+// ──────────────────────────────────────────────
+// POST /sheets/analyze — learn routes from existing filled sheet
+// ──────────────────────────────────────────────
+
 router.post("/sheets/analyze", upload.single("file"), async (req, res): Promise<void> => {
   if (!req.file) {
     res.status(400).json({ error: "No file uploaded" });
     return;
   }
-
   const filePath = req.file.path;
 
   try {
@@ -157,51 +162,40 @@ router.post("/sheets/analyze", upload.single("file"), async (req, res): Promise<
 
     for (const worksheet of workbook.worksheets) {
       sheetNames.push(worksheet.name);
-      const colMap = detectColumns(worksheet);
-
+      const { colMap, headerRow } = detectColumns(worksheet);
       if (colMap.from === undefined || colMap.to === undefined) continue;
 
       worksheet.eachRow({ includeEmpty: false }, (row, rowNum) => {
-        if (rowNum <= 15) return; // skip header rows
+        if (rowNum <= headerRow) return;
 
-        const fromCell = colMap.from !== undefined ? row.getCell(colMap.from) : null;
-        const toCell = colMap.to !== undefined ? row.getCell(colMap.to) : null;
+        const fromCell = row.getCell(colMap.from!);
+        const toCell = row.getCell(colMap.to!);
 
-        if (!fromCell || !toCell) return;
-
-        // Skip yellow cells (office-use)
         if (isYellowCell(fromCell.fill) || isYellowCell(toCell.fill)) return;
 
         const fromText = getCellText(fromCell).trim();
         const toText = getCellText(toCell).trim();
 
         if (!fromText || !toText || fromText.length < 2 || toText.length < 2) return;
-
-        // Skip rows that look like headers
-        const looksLikeHeader = ["from", "to", "date", "mode", "sl", "sr", "no"].includes(fromText.toLowerCase());
-        if (looksLikeHeader) return;
+        const headerWords = ["from", "to", "date", "mode", "sl", "sr", "no", "place"];
+        if (headerWords.includes(fromText.toLowerCase())) return;
 
         let distance = 0;
         let formula: string | null = null;
 
         if (colMap.distance !== undefined) {
           const distCell = row.getCell(colMap.distance);
-          const distVal = distCell.value;
-          if (typeof distVal === "number") {
-            distance = distVal;
-          } else if (distVal !== null && distVal !== undefined) {
-            const parsed = parseFloat(String(distVal));
-            if (!isNaN(parsed)) distance = parsed;
-          }
-          // Check for formula
-          if (distCell.value && typeof distCell.value === "object" && "formula" in distCell.value) {
-            formula = String((distCell.value as ExcelJS.CellFormulaValue).formula);
+          const num = getCellNumber(distCell);
+          if (num !== null) distance = num;
+          const dv = distCell.value;
+          if (dv && typeof dv === "object" && "formula" in dv) {
+            formula = String((dv as ExcelJS.CellFormulaValue).formula);
           }
         }
 
         if (distance <= 0) return;
 
-        const key = buildRouteKey(fromText, toText);
+        const key = `${fromText.toLowerCase()}→${toText.toLowerCase()}`;
         if (seen.has(key)) return;
         seen.add(key);
 
@@ -209,36 +203,21 @@ router.post("/sheets/analyze", upload.single("file"), async (req, res): Promise<
       });
     }
 
-    // Save to DB (upsert by from+to key)
     let routesSaved = 0;
     const savedRoutes = [];
 
     for (const route of extractedRoutes) {
-      const existing = await db
-        .select()
-        .from(routesTable)
-        .where(
-          and(
-            ilike(routesTable.from, route.from),
-            ilike(routesTable.to, route.to)
-          )
-        )
-        .limit(1);
+      const existing = await RouteModel.findOne({
+        from: { $regex: `^${route.from}$`, $options: "i" },
+        to: { $regex: `^${route.to}$`, $options: "i" },
+      }).lean();
 
-      if (existing.length === 0) {
-        const [saved] = await db
-          .insert(routesTable)
-          .values({
-            from: route.from,
-            to: route.to,
-            distance: route.distance,
-            formula: route.formula,
-          })
-          .returning();
-        savedRoutes.push(saved);
+      if (!existing) {
+        const saved = await RouteModel.create(route);
+        savedRoutes.push(routeToJson(saved.toObject()));
         routesSaved++;
       } else {
-        savedRoutes.push(existing[0]);
+        savedRoutes.push(routeToJson(existing));
       }
     }
 
@@ -246,16 +225,45 @@ router.post("/sheets/analyze", upload.single("file"), async (req, res): Promise<
       routesFound: extractedRoutes.length,
       routesSaved,
       sheetNames,
-      message: `Analyzed ${sheetNames.length} sheet(s). Found ${extractedRoutes.length} routes, saved ${routesSaved} new ones.`,
+      message: `Analyzed ${sheetNames.length} sheet(s). Found ${extractedRoutes.length} routes, saved ${routesSaved} new.`,
       routes: savedRoutes,
     });
   } catch (err) {
-    logger.error({ err }, "Error analyzing sheet");
+    req.log.error({ err }, "Error analyzing sheet");
     res.status(500).json({ error: "Failed to analyze sheet" });
   } finally {
     fs.unlink(filePath, () => {});
   }
 });
+
+// ──────────────────────────────────────────────
+// GET /sheets/history
+// ──────────────────────────────────────────────
+
+router.get("/sheets/history", async (_req, res): Promise<void> => {
+  const history = await GenerationHistoryModel.find().sort({ createdAt: -1 }).limit(50).lean();
+  res.json(history.map(historyToJson));
+});
+
+// ──────────────────────────────────────────────
+// GET /sheets/download/:filename
+// ──────────────────────────────────────────────
+
+router.get("/sheets/download/:filename", async (req, res): Promise<void> => {
+  const raw = Array.isArray(req.params.filename) ? req.params.filename[0] : req.params.filename;
+  const filename = path.basename(raw);
+  const filePath = path.join(GENERATED_DIR, filename);
+
+  if (!fs.existsSync(filePath)) {
+    res.status(404).json({ error: "File not found" });
+    return;
+  }
+  res.download(filePath, filename);
+});
+
+// ──────────────────────────────────────────────
+// POST /sheets/generate — fill blank TADA template
+// ──────────────────────────────────────────────
 
 interface TravelEntry {
   date: string;
@@ -263,21 +271,19 @@ interface TravelEntry {
   to: string;
   mode: "Bike" | "Car" | "Train" | "Bus";
   distance?: number;
-  rate?: number;
-  appliedTA?: number;
 }
 
-// POST /sheets/generate — fill a blank TADA template with travel entries
 router.post("/sheets/generate", upload.single("file"), async (req, res): Promise<void> => {
   if (!req.file) {
     res.status(400).json({ error: "No template file uploaded" });
     return;
   }
-
   const filePath = req.file.path;
 
   try {
     let entries: TravelEntry[] = [];
+    const targetSheet: string | undefined = req.body.targetSheet || undefined;
+
     if (req.body.entries) {
       try {
         entries = JSON.parse(req.body.entries);
@@ -292,11 +298,11 @@ router.post("/sheets/generate", upload.single("file"), async (req, res): Promise
       return;
     }
 
-    // Load settings for rates
-    let settings = await db.select().from(settingsTable).limit(1).then((r) => r[0]);
+    // Load settings
+    let settings = await SettingsModel.findOne().lean();
     if (!settings) {
-      await db.insert(settingsTable).values({ bikeRate: 4, carRate: 10, trainRate: 2, busRate: 2 });
-      settings = await db.select().from(settingsTable).limit(1).then((r) => r[0]);
+      const created = await SettingsModel.create({ bikeRate: 4, carRate: 10, trainRate: 2, busRate: 2, dailyLodging: 0, dailyDietary: 0 });
+      settings = created.toObject();
     }
 
     const rates: Record<string, number> = {
@@ -305,76 +311,70 @@ router.post("/sheets/generate", upload.single("file"), async (req, res): Promise
       Train: settings.trainRate,
       Bus: settings.busRate,
     };
+    const dailyLodging = settings.dailyLodging ?? 0;
+    const dailyDietary = settings.dailyDietary ?? 0;
 
-    // Enrich entries with distances from DB
+    // Enrich entries with route data
     const enrichedEntries = await Promise.all(
       entries.map(async (entry) => {
         let distance = entry.distance ?? 0;
         let formula: string | null = null;
 
         if (!distance) {
-          const route = await db
-            .select()
-            .from(routesTable)
-            .where(
-              and(
-                ilike(routesTable.from, entry.from),
-                ilike(routesTable.to, entry.to)
-              )
-            )
-            .limit(1)
-            .then((r) => r[0]);
+          const route = await RouteModel.findOne({
+            from: { $regex: `^${entry.from.trim()}$`, $options: "i" },
+            to: { $regex: `^${entry.to.trim()}$`, $options: "i" },
+          }).lean();
 
           if (route) {
             distance = route.distance;
             formula = route.formula;
-            // Increment usage count
-            await db
-              .update(routesTable)
-              .set({ usageCount: route.usageCount + 1 })
-              .where(eq(routesTable.id, route.id));
+            await RouteModel.findByIdAndUpdate(route._id, { $inc: { usageCount: 1 } });
           }
         }
 
         const rate = rates[entry.mode] ?? 4;
         const appliedTA = distance * rate;
+        const appliedLodging = dailyLodging;
+        const appliedDietary = dailyDietary;
+        const totalApplied = appliedTA + appliedLodging + appliedDietary;
 
-        return { ...entry, distance, rate, appliedTA, formula };
+        return { ...entry, distance, rate, formula, appliedTA, appliedLodging, appliedDietary, totalApplied };
       })
     );
 
-    // Read template workbook
+    // Load workbook
     const workbook = new ExcelJS.Workbook();
     await workbook.xlsx.readFile(filePath);
 
-    const totalTA = enrichedEntries.reduce((sum, e) => sum + (e.appliedTA || 0), 0);
+    const totalTA = enrichedEntries.reduce((s, e) => s + e.appliedTA, 0);
+    const totalLodging = enrichedEntries.reduce((s, e) => s + e.appliedLodging, 0);
+    const totalDietary = enrichedEntries.reduce((s, e) => s + e.appliedDietary, 0);
+    const totalAmount = totalTA + totalLodging + totalDietary;
 
-    // For each worksheet, detect columns and fill data
-    for (const worksheet of workbook.worksheets) {
-      const colMap = detectColumns(worksheet);
-      if (colMap.from === undefined || colMap.to === undefined) continue;
+    // Pick target worksheet
+    let worksheetsToFill: ExcelJS.Worksheet[];
+    if (targetSheet) {
+      const ws = workbook.getWorksheet(targetSheet);
+      worksheetsToFill = ws ? [ws] : workbook.worksheets;
+    } else {
+      worksheetsToFill = workbook.worksheets;
+    }
 
-      // Find the first data row (after headers)
-      let firstDataRow = 1;
-      for (let r = 1; r <= Math.min(20, worksheet.rowCount); r++) {
-        const row = worksheet.getRow(r);
-        let hasHeaderLike = false;
-        row.eachCell({ includeEmpty: false }, (cell) => {
-          const t = getCellText(cell).toLowerCase();
-          if (t === "from" || t === "date" || t === "sl no" || t === "sr no") hasHeaderLike = true;
-        });
-        if (hasHeaderLike) { firstDataRow = r + 1; break; }
-      }
+    for (const worksheet of worksheetsToFill) {
+      const { colMap, headerRow } = detectColumns(worksheet);
+      if (colMap.from === undefined && colMap.to === undefined && colMap.date === undefined) continue;
+
+      const firstDataRow = headerRow + 1;
 
       enrichedEntries.forEach((entry, idx) => {
         const rowNum = firstDataRow + idx;
         const row = worksheet.getRow(rowNum);
 
-        const setCell = (colIdx: number | undefined, value: string | number | null) => {
-          if (colIdx === undefined || value === null) return;
+        const setCell = (colIdx: number | undefined, value: string | number) => {
+          if (colIdx === undefined) return;
           const cell = row.getCell(colIdx);
-          // Skip yellow (office-use) cells
-          if (isYellowCell(cell.fill)) return;
+          if (isYellowCell(cell.fill)) return; // never touch yellow/office-use cells
           cell.value = value;
         };
 
@@ -385,21 +385,26 @@ router.post("/sheets/generate", upload.single("file"), async (req, res): Promise
         setCell(colMap.distance, entry.distance || 0);
         setCell(colMap.rate, entry.rate || 0);
         setCell(colMap.appliedTA, entry.appliedTA || 0);
+        setCell(colMap.appliedLodging, entry.appliedLodging || 0);
+        setCell(colMap.appliedDietary, entry.appliedDietary || 0);
+        setCell(colMap.totalApplied, entry.totalApplied || 0);
 
         row.commit();
       });
     }
 
-    // Save generated file
     const outputFilename = `TADA_${uuidv4().substring(0, 8)}.xlsx`;
     const outputPath = path.join(GENERATED_DIR, outputFilename);
     await workbook.xlsx.writeFile(outputPath);
 
-    // Save to history
-    await db.insert(generationHistoryTable).values({
+    await GenerationHistoryModel.create({
       filename: outputFilename,
       entriesCount: enrichedEntries.length,
       totalTA,
+      totalLodging,
+      totalDietary,
+      totalAmount,
+      targetSheet: targetSheet ?? null,
     });
 
     res.json({
@@ -407,10 +412,14 @@ router.post("/sheets/generate", upload.single("file"), async (req, res): Promise
       downloadUrl: `/api/sheets/download/${outputFilename}`,
       entriesProcessed: enrichedEntries.length,
       totalTA,
-      message: `Generated sheet with ${enrichedEntries.length} entries. Total TA: ₹${totalTA.toFixed(2)}`,
+      totalLodging,
+      totalDietary,
+      totalAmount,
+      targetSheet: targetSheet ?? null,
+      message: `Generated sheet with ${enrichedEntries.length} entries. Total: ₹${totalAmount.toFixed(2)}`,
     });
   } catch (err) {
-    logger.error({ err }, "Error generating sheet");
+    req.log.error({ err }, "Error generating sheet");
     res.status(500).json({ error: "Failed to generate sheet" });
   } finally {
     fs.unlink(filePath, () => {});

@@ -7,10 +7,12 @@
  */
 
 export interface Settings {
-  id: number;
+  id: string;
   bikeRate: number;
   carRate: number;
   trainRate: number;
   busRate: number;
+  dailyLodging: number;
+  dailyDietary: number;
   updatedAt: string;
 }

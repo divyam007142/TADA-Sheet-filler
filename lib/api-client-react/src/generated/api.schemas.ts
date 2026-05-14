@@ -10,12 +10,12 @@ export interface HealthStatus {
 }
 
 export interface Route {
-  id: number;
+  id: string;
   from: string;
   to: string;
   distance: number;
   /** @nullable */
-  formula: string | null;
+  formula?: string | null;
   /** @nullable */
   notes?: string | null;
   usageCount?: number;
@@ -39,11 +39,13 @@ export interface RouteUpdate {
 }
 
 export interface Settings {
-  id: number;
+  id: string;
   bikeRate: number;
   carRate: number;
   trainRate: number;
   busRate: number;
+  dailyLodging: number;
+  dailyDietary: number;
   updatedAt: string;
 }
 
@@ -52,6 +54,12 @@ export interface SettingsInput {
   carRate?: number;
   trainRate?: number;
   busRate?: number;
+  dailyLodging?: number;
+  dailyDietary?: number;
+}
+
+export interface ScanResult {
+  sheetNames: string[];
 }
 
 export interface AnalysisResult {
@@ -67,14 +75,22 @@ export interface GenerateResult {
   downloadUrl: string;
   entriesProcessed: number;
   totalTA?: number;
+  totalLodging?: number;
+  totalDietary?: number;
+  totalAmount?: number;
+  targetSheet?: string;
   message: string;
 }
 
 export interface GenerationRecord {
-  id: number;
+  id: string;
   filename: string;
   entriesCount: number;
   totalTA: number;
+  totalLodging?: number;
+  totalDietary?: number;
+  totalAmount?: number;
+  targetSheet?: string;
   createdAt: string;
 }
 

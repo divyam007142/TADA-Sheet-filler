@@ -22,11 +22,11 @@ export const ListRoutesQueryParams = zod.object({
 });
 
 export const ListRoutesResponseItem = zod.object({
-  id: zod.number(),
+  id: zod.string(),
   from: zod.string(),
   to: zod.string(),
   distance: zod.number(),
-  formula: zod.string().nullable(),
+  formula: zod.string().nullish(),
   notes: zod.string().nullish(),
   usageCount: zod.number().optional(),
   createdAt: zod.string(),
@@ -48,15 +48,15 @@ export const CreateRouteBody = zod.object({
  * @summary Get a route by ID
  */
 export const GetRouteParams = zod.object({
-  id: zod.coerce.number(),
+  id: zod.coerce.string(),
 });
 
 export const GetRouteResponse = zod.object({
-  id: zod.number(),
+  id: zod.string(),
   from: zod.string(),
   to: zod.string(),
   distance: zod.number(),
-  formula: zod.string().nullable(),
+  formula: zod.string().nullish(),
   notes: zod.string().nullish(),
   usageCount: zod.number().optional(),
   createdAt: zod.string(),
@@ -66,7 +66,7 @@ export const GetRouteResponse = zod.object({
  * @summary Update a route
  */
 export const UpdateRouteParams = zod.object({
-  id: zod.coerce.number(),
+  id: zod.coerce.string(),
 });
 
 export const UpdateRouteBody = zod.object({
@@ -78,11 +78,11 @@ export const UpdateRouteBody = zod.object({
 });
 
 export const UpdateRouteResponse = zod.object({
-  id: zod.number(),
+  id: zod.string(),
   from: zod.string(),
   to: zod.string(),
   distance: zod.number(),
-  formula: zod.string().nullable(),
+  formula: zod.string().nullish(),
   notes: zod.string().nullish(),
   usageCount: zod.number().optional(),
   createdAt: zod.string(),
@@ -92,18 +92,20 @@ export const UpdateRouteResponse = zod.object({
  * @summary Delete a route
  */
 export const DeleteRouteParams = zod.object({
-  id: zod.coerce.number(),
+  id: zod.coerce.string(),
 });
 
 /**
  * @summary Get rate settings
  */
 export const GetSettingsResponse = zod.object({
-  id: zod.number(),
+  id: zod.string(),
   bikeRate: zod.number(),
   carRate: zod.number(),
   trainRate: zod.number(),
   busRate: zod.number(),
+  dailyLodging: zod.number(),
+  dailyDietary: zod.number(),
   updatedAt: zod.string(),
 });
 
@@ -115,15 +117,26 @@ export const UpdateSettingsBody = zod.object({
   carRate: zod.number().optional(),
   trainRate: zod.number().optional(),
   busRate: zod.number().optional(),
+  dailyLodging: zod.number().optional(),
+  dailyDietary: zod.number().optional(),
 });
 
 export const UpdateSettingsResponse = zod.object({
-  id: zod.number(),
+  id: zod.string(),
   bikeRate: zod.number(),
   carRate: zod.number(),
   trainRate: zod.number(),
   busRate: zod.number(),
+  dailyLodging: zod.number(),
+  dailyDietary: zod.number(),
   updatedAt: zod.string(),
+});
+
+/**
+ * @summary Scan a template file and return available sheet/tab names
+ */
+export const ScanSheetResponse = zod.object({
+  sheetNames: zod.array(zod.string()),
 });
 
 /**
@@ -137,11 +150,11 @@ export const AnalyzeSheetResponse = zod.object({
   routes: zod
     .array(
       zod.object({
-        id: zod.number(),
+        id: zod.string(),
         from: zod.string(),
         to: zod.string(),
         distance: zod.number(),
-        formula: zod.string().nullable(),
+        formula: zod.string().nullish(),
         notes: zod.string().nullish(),
         usageCount: zod.number().optional(),
         createdAt: zod.string(),
@@ -158,6 +171,10 @@ export const GenerateSheetResponse = zod.object({
   downloadUrl: zod.string(),
   entriesProcessed: zod.number(),
   totalTA: zod.number().optional(),
+  totalLodging: zod.number().optional(),
+  totalDietary: zod.number().optional(),
+  totalAmount: zod.number().optional(),
+  targetSheet: zod.string().optional(),
   message: zod.string(),
 });
 
@@ -165,10 +182,14 @@ export const GenerateSheetResponse = zod.object({
  * @summary List sheet generation history
  */
 export const ListGenerationHistoryResponseItem = zod.object({
-  id: zod.number(),
+  id: zod.string(),
   filename: zod.string(),
   entriesCount: zod.number(),
   totalTA: zod.number(),
+  totalLodging: zod.number().optional(),
+  totalDietary: zod.number().optional(),
+  totalAmount: zod.number().optional(),
+  targetSheet: zod.string().optional(),
   createdAt: zod.string(),
 });
 export const ListGenerationHistoryResponse = zod.array(
@@ -191,11 +212,11 @@ export const GetStatsResponse = zod.object({
   totalTAProcessed: zod.number(),
   recentRoutes: zod.array(
     zod.object({
-      id: zod.number(),
+      id: zod.string(),
       from: zod.string(),
       to: zod.string(),
       distance: zod.number(),
-      formula: zod.string().nullable(),
+      formula: zod.string().nullish(),
       notes: zod.string().nullish(),
       usageCount: zod.number().optional(),
       createdAt: zod.string(),
